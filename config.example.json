@@ -1,0 +1,18 @@
+{
+  "_说明": "复制为 config.local.json 后填真实值；config.local.json 已在 .gitignore 里，不要提交。",
+  "xn": 2026,
+  "xq": 1,
+  "fid": 18638,
+  "type": 2,
+  "role": 3,
+  "loginname": "<学号：从已登录页面 getmodellist-data 请求的 Form Data 复制>",
+  "loginnameenc": "<加密串：同上>",
+  "semester": "2026-2027学年第1学期",
+  "semesterTag": "2026-2027-1",
+  "order": {
+    "军事理论": "04"
+  },
+  "clones": {
+    "军事理论": 1302235
+  }
+}

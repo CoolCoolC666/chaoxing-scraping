@@ -1,0 +1,19 @@
+# 本地数据：原始响应、抓取结果、整理后的导出（含本人课程、学号、回放链接等，不要提交）
+data/
+raw/
+out/
+drafts/
+*.har
+cookies*.txt
+*.local.json
+config.local.json
+.env
+.netrc
+
+# Python
+__pycache__/
+*.pyc
+
+# 系统
+.DS_Store
+Thumbs.db
