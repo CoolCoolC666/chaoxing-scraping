@@ -1,6 +1,6 @@
 # 一次完整归档的操作顺序
 
-以 2026-2027 学年第 1 学期（2026-12-20 抓取）为例。每学期复用只需要换学年、学期和输出目录。
+以 2026-2027 学年第 1 学期（2026-12-20 抓取，2026-12-23 增量核对）为例。每学期复用只需要换学年、学期和输出目录。
 
 ## 0. 登录并打开智播课堂
 
@@ -18,14 +18,16 @@
 在列表页 Console 粘贴 `scripts/chaoxing_fetch.js`，然后：
 
 ```js
-const weeks = await chaoxing.fetchWeeks({ xn: 2026, xq: 1, fid: 18638, loginname, loginnameenc });
+const p = chaoxing.readPageParams(); // 2026-12-23 实测：隐藏 input 有 fid/xn/xq/loginname/loginnameenc
+const weeks = await chaoxing.fetchWeeks(p);
 // weeks[i] = { week, count, list }
+chaoxing.saveJson('list_all_weeks.json', { fetchedAt: '2026-12-20', weeks });
 const courses = {};
 for (const w of weeks) for (const r of w.list) if (!courses[r.courseinfoid]) courses[r.courseinfoid] = r;
 console.table(Object.values(courses).map(c => ({ id: c.courseinfoid, name: c.name, jsgh: c.jsgh, kcbh: c.kcbh, enc: c.courseinfoenc })));
 ```
 
-- 周列表顺手存一份：`chaoxing.saveJson('list_all_weeks.json', weeks)`，放进 `data/raw/`；导出时 `--list-json` 用它补全开课学院、课程性质。
+- 周列表顺手存一份：`chaoxing.saveJson('list_all_weeks.json', weeks)`，放进 `data/raw/`；导出时 `--list-json` 用它补全开课学院、课程性质。建议外层加 `{ fetchedAt, weeks }` 方便增量对比。
 - 按 `courseinfoid` 去重，记下每门课的 `courseinfoid`、`courseinfoenc`、`jsgh`（`empcode`）、`kcbh`。
 - 注意同名的克隆课程（见接口笔记第 8 节），后面会合并。
 
@@ -39,10 +41,33 @@ chaoxing.saveJson('1302242_军事理论.json', { course: { courseinfoid: 1302242
 - 文件统一放到 `data/course_detail/`，命名 `<courseinfoid>_<课程名>.json`，结构固定为 `{ course, arry }`，`normalize_export.py` 直接吃这个结构。
 - 每门抓完确认 `arry.length === pageInfo.totalResult`（脚本里 `fetchCourseRecords` 会自动 `console.warn`）。
 
+## 3.5 增量核对与补抓（已有全班笔记后重抓，2026-12-23 实测）
+
+学期中段（尤其第 15 周以后）平台会陆续把原来 `status=0（未开始）` 的课节放出回放。不要覆盖旧基线，另建 `data/raw/increment_<日期>/`：
+
+1. 在已登录列表页重新执行 `const p = chaoxing.readPageParams(); const w = await chaoxing.fetchWeeks(p);`，保存 `weeks_1_20.json`（建议 `{ fetchedAt: 'YYYY-MM-DD', weeks: w }`）。
+2. 先做纯状态对比：匹配键用 `课程名 + date + periods`（克隆课程 ID 可能换，不要只用 `courseinfoid`）；`status=3` 为已发布回放，`status=1` 为直播中，`0` 未开始，`-1` 无回放。0→3 是新增已发布回放，0→1 是正在直播（不计入已发布，下次可能变 3）。
+3. 只为「含新增已发布回放」的课程重抓 `getclassrecord` 详情，保存到 `data/raw/increment_<日期>/course_detail/`；不用把 12 门课全部抓一遍。
+4. 运行增量脚本（只看状态可加 `--skip-media`）：
+
+```bash
+python scripts/collect_increment.py \
+  --baseline data/学习通上课记录_2026-2027-1.json \
+  --weeks data/raw/increment_2026-12-23/weeks_1_20.json \
+  --course-detail-dir data/raw/increment_2026-12-23/course_detail \
+  --out-dir data/raw/increment_2026-12-23 \
+  --fetched 2026-12-23
+```
+
+脚本会输出 `increment_summary.json`、`new_published.csv` 和 `transcripts/`（每节 `.json` + 带时间码 `.txt`）；`delta` 给出新增已发布/直播中数量，`unstarted_by_week` 给出剩余未开始分布。若本机直连字幕/m3u8 失败，再按下面第 4 节在回放页里调 `fetchTranscript` 或 ffprobe。
+5. 本次实测：2026-12-20 基线 141 条已发布；2026-12-23 全量重抓仍 180 条，已发布 147（+6，全部第 15 周），直播中 1，未开始 31（第 15 周 5、16 周 10、17 周 12、18 周 4），无回放 1。6 条新增均有平台字幕（217–692 条/节），无需云端 ASR；同时更新 `notes_rollout_manifest.json`（replays 147 / done 141 / remaining 6）和 README，单独写增量汇总文件。
+6. 若决定继续整理新增回放，再用 `fetch_course.py`/`notes_rollout` 流程写飞书；直播中的那条先等转为 `status=3` 再抓。
+
 ## 4.（可选）语音字幕
 
 - 需要另开 `psp-zelda.chaoxing.com` 的回放页（`pcplayerurl`），在回放页 Console 里调用 `chaoxing.fetchTranscript({ speechid, enc: speechenc })`。
-- 本次只实测了接口，未纳入归档。
+- 2026-12-23 验证：本机 Python `urllib` 直接请求 `get-transcript` 也能拿到 6 节新增回放的字幕，无需 cookie；m3u8 课件时长同样直接 GET 累加 `#EXTINF` 即可。浏览器跨域时才必须回放页上下文。
+- 本次只把新增 6 节纳入增量素材，未调用云端 ASR。
 
 ## 5. 规整导出
 
