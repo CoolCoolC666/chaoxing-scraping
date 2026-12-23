@@ -1,4 +1,4 @@
-# 回放视频流、远程截帧与语音字幕（2026-12-20 实测）
+# 回放视频流、远程截帧与语音字幕（2026-12-20 实测；2026-12-23 补增量验证）
 
 除了 `getclassrecord` 里的 `pcplayerurl` 回放页地址，每条已发布记录还直接带着学校点播服务器的 HLS 地址，配合 ffmpeg 可以在不整段下载的情况下截帧。
 
@@ -34,8 +34,9 @@ GET https://psp-zelda.chaoxing.com/vri-zelda/api/get-transcript?speechid=<speech
 返回 JSON 数组：`[{"speaker":"teacher","start":1.9,"end":3.11,"text":"..."}]`。
 
 - 实测一节 105 分钟：698 段、约 2.29 万字、覆盖 1.9–6287.9 秒，`speaker` 有 `teacher` 和 `student1`。
-- 2026-12-20 从云主机直接 curl 可拿到，不需要 cookie。
+- 2026-12-20 从云主机直接 curl 可拿到，不需要 cookie；2026-12-23 在本机 Windows 用 Python `urllib` 直连也验证了 6 节新增回放，全部返回有效 JSON。
 - 质量：整体可用，但有同音错字（如“提问题”转成“其问题”），人名、数字、术语要结合 PPT 画面校对。
+- 时长：`ppturl` 的 m3u8 直接 GET 文本，累加所有 `#EXTINF:` 秒数即为总时长；不需要下载视频。新增 6 节实测 5694–9600 秒（约 95–160 分钟），与字幕首末时间基本对应。
 
 ## 本机 faster-whisper 参考速度
 

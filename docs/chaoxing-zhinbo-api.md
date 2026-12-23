@@ -1,6 +1,6 @@
 # 学习通智播课堂接口笔记
 
-> 实测时间：2026-12-20。平台：学习通「智播课堂」（fanyalubodata.fanya.chaoxing.com / psp-zelda.chaoxing.com）。
+> 实测时间：2026-12-20；增量核对：2026-12-23。平台：学习通「智播课堂」（fanyalubodata.fanya.chaoxing.com / psp-zelda.chaoxing.com）。
 > 参数里的学校代码、学年学期、学号等以当时页面请求为准；下面写「本次」的值只是示例。
 
 ## 1. 入口与登录
@@ -87,7 +87,7 @@
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET https://psp-zelda.chaoxing.com/vri-zelda/api/get-transcript?speechid=<>&enc=<>&type=` | 语音字幕。返回 JSON 数组 `[{speaker, start, end, text}, ...]`。本次抽查 军事理论、马克思主义基本原理、数字文化传播(选修)、AIGC原理与传播实务、大学英语Ⅳ 均有数据，约 65–100 KB/节。必须在 `psp-zelda.chaoxing.com` 页面上下文里调用（跨域）。 |
+| `GET https://psp-zelda.chaoxing.com/vri-zelda/api/get-transcript?speechid=<>&enc=<>&type=` | 语音字幕。返回 JSON 数组 `[{speaker, start, end, text}, ...]`。本次抽查 军事理论、马克思主义基本原理、数字文化传播(选修)、AIGC原理与传播实务、大学英语Ⅳ 均有数据，约 65–100 KB/节。2026-12-23 在本机 Windows 用 Python `urllib` 直连也成功取到 6 节新增回放的字幕；在浏览器里跨域调用仍需在 `psp-zelda.chaoxing.com` 页面上下文里执行。 |
 | `GET https://fanyalubodata.fanya.chaoxing.com/starcloud/api/get-long-summary?speechid=<>&enc=<speechenc>&lessonid=<lessonid>` | 返回 `{summary:{code,msg,summary}}`。实测内容是偏课程级的泛泛介绍，参考价值有限，没有整批调用。 |
 | `get-summary`、`keywords`、`get-ppt` 等 | 回放页网络请求里见到过，未细测。 |
 
@@ -96,6 +96,7 @@
 | `status` | `strlzbstatus` | 含义 | 字段特征 |
 | --- | --- | --- | --- |
 | `3` | 正常（查看回放） | 已发布，可看回放 | `speechid`、`pcplayerurl` 有值；`introduction` 可能有视频简介 |
+| `1` | 直播中 | 正在上课，尚未发布回放 | 有 `speechid`、`pcplayerurl`（指向 live 地址）；不计入已发布回放，后续可能转为 `3` |
 | `0` | 未开始 | 已排课、还没上课 | `id` 为 `"0"`、`speechid` 为空、无 `pcplayerurl` |
 | `-1` | 无回放 | 已到上课日期但平台没录播 | 无 `speechid`、无回放链接 |
 
@@ -111,3 +112,14 @@
 7. **入口 token 会变**：`s`、`space_token`、`loginnameenc` 都可能过期；过期后重新从首页进智播课堂、重新复制参数即可。
 8. **用浏览器 evaluate 抓取时**：`fetch` 带 `credentials: 'include'` 和 `AbortSignal.timeout(8000~15000)`；Node REPL 里写盘要用绝对路径（相对路径会落到 app 安装目录）；不要在 REPL 外层用 `let/const` 声明。
 9. **隐私**：cookie、`loginname`（学号）、`loginnameenc`、原始响应 JSON 都不要提交；回放链接本身带凭证性质，不外传。
+
+## 9. 增量核对（2026-12-23 实测）
+
+已有全量快照后，不要覆盖旧快照；重抓第 1–20 周周列表，与基线逐条对比状态即可：
+
+- **匹配键**：课程名 + `date`/`skrq` + `periods`/`jc`。不要只用 `courseinfoid`，同名克隆课程的 ID 会在学期中途变化，同一门课可能两个 ID 都有记录。
+- **变更判断**：基线不是 `status=3`、本次为 `3` → 新增已发布回放；本次 `status=1` → 直播中（不计入已发布，下次再抓可能变 `3`）。
+- **本次观测**：2026-12-20 基线 180 条中 141 条已发布；2026-12-23 全量重抓仍为 180 条（无新增排课），已发布 147 条（+6，全部是第 15 周 `0 -> 3`），另有 1 条 `0 -> 1` 直播中，未开始由 38 降至 31 条，无回放仍 1 条。第 19–20 周无记录。
+- **课程详情怎么抓**：只为「含新增已发布回放」的课程重跑 `getclassrecord` 翻页（本次 6 门课各 1 条新增），按上面匹配键找到新记录后取 `speechid`/`speechenc`/`ppturl`/`pcplayerurl`。
+- **字幕与时长**：`get-transcript` 可直接用 `urllib` 取 JSON；时长直接 GET `ppturl` 的 m3u8，累加 `#EXTINF:` 秒数即可，不需要下载视频。新增 6 条均有平台字幕（217–692 条/节），未触发云端 ASR。
+- **产物**：单独输出 `学习通上课记录_YYYY-MM-DD_增量.json`、`学习通新增回放_YYYY-MM-DD.csv` 与 `increment_summary.json`，保留旧基线不动，同时更新进度清单和 README。
