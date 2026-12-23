@@ -1,17 +1,22 @@
 /*
- * 学习通「智播课堂」抓取脚本（2026-12 实测）
+ * 学习通「智播课堂」抓取脚本（2026-12 实测；2026-12-23 增补增量抓取）
  *
  * 用法：在已登录的智播课堂列表页（https://fanyalubodata.fanya.chaoxing.com/starcloud/list?...）
  * 打开 DevTools Console，整段粘贴本文件，然后：
  *
- *   const weeks   = await chaoxing.fetchWeeks({ xn: 2026, xq: 1, fid: 18638, loginname, loginnameenc });
- *   const arry    = await chaoxing.fetchCourseRecords({ xn: 2026, xq: 1, fid: 18638, jsgh: '13023', kcbh: '20190005', enc: '<courseinfoenc>', id: 1302242 });
+ *   const p       = chaoxing.readPageParams(); // 从页面隐藏 input 读取 fid/xn/xq/loginname/loginnameenc
+ *   const weeks   = await chaoxing.fetchWeeks(p);
+ *   const arry    = await chaoxing.fetchCourseRecords({ ...p, jsgh: '13023', kcbh: '20190005', enc: '<courseinfoenc>', id: 1302242 });
  *   chaoxing.saveJson('1302242_军事理论.json', { course: { courseinfoid: 1302242, enc: '<courseinfoenc>', name: '军事理论', teacher: '夏文来', jsgh: '13023', kcbh: '20190005' }, arry });
  *
- * 语音字幕（跨域，必须先把 pcplayerurl 回放页打开，在回放页 Console 里调用）：
+ * 增量重抓：重新 fetchWeeks 第 1-20 周，与旧快照对比 status；0 -> 3 为新增已发布回放，
+ * 0 -> 1 为直播中。只对含新增已发布回放的课程重抓 fetchCourseRecords，再运行
+ * scripts/collect_increment.py 抓字幕与时长并生成增量汇总。
+ *
+ * 语音字幕（跨域，浏览器里必须先把 pcplayerurl 回放页打开，在回放页 Console 里调用）：
  *   await chaoxing.fetchTranscript({ speechid: '17871748', enc: '<speechenc>' });
  *
- * loginname / loginnameenc：Network 面板里任意一次 getmodellist-data 请求的 Form Data，别提交到仓库。
+ * loginname / loginnameenc：页面隐藏 input 或 Network 面板里任意一次 getmodellist-data 请求的 Form Data，别提交到仓库。
  */
 (() => {
   const TIMEOUT = 15000;
@@ -108,6 +113,16 @@
     return arry;
   }
 
+  /* 从页面隐藏 input 读取当前登录会话参数（字段缺失时回退为空字符串） */
+  function readPageParams() {
+    const v = (id) => (document.getElementById(id) && document.getElementById(id).value) || '';
+    return {
+      fid: v('fid'), xn: v('xn'), xq: v('xq'),
+      loginname: v('loginname'), loginnameenc: v('loginnameenc'),
+      type: 2, role: 3, mycoursetype: 0,
+    };
+  }
+
   /* 语音字幕（需在 psp-zelda.chaoxing.com 的回放页里调用）：返回 [{speaker, start, end, text}] */
   async function fetchTranscript(o) {
     const u = new URL('/vri-zelda/api/get-transcript', location.origin);
@@ -138,7 +153,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
-  window.chaoxing = { postForm, getJson, fetchWeekPage, fetchWeeks, fetchCourseRecords, fetchTranscript, fetchLongSummary, saveJson };
+  window.chaoxing = { postForm, getJson, readPageParams, fetchWeekPage, fetchWeeks, fetchCourseRecords, fetchTranscript, fetchLongSummary, saveJson };
   console.log('[chaoxing] ready:', Object.keys(window.chaoxing).join(', '));
   return window.chaoxing;
 })();
