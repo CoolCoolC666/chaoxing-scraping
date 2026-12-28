@@ -128,6 +128,7 @@ def load_baseline(path):
         "unstarted": counts.get(0, 0),
         "no_replay": counts.get(-1, 0),
         "published_keys": {key_of(r["name"], r["date"], r["periods"]) for r in recs if r["status"] == 3},
+        "status_by_key": {key_of(r["name"], r["date"], r["periods"]): r["status"] for r in recs},
         "records": recs,
     }
 
@@ -221,6 +222,8 @@ def main():
                 dur, segs = m3u8_duration(ppt)
             except Exception as e:  # noqa: BLE001
                 err = ((err + "; ") if err else "") + "ppt:" + str(e)
+        elif ppt:
+            pass
         lines = []
         for x in tr:
             txt = (x.get("text") or "").strip()
@@ -237,7 +240,7 @@ def main():
             "week": r.get("week"),
             "date": r.get("date"),
             "weekday": "周" + WD[day.weekday()] if day else "",
-            "periods": r["periods"],
+            "periods": r.get("periods"),
             "classroom": r.get("classroom") or r.get("skdd") or "",
             "speechid": speechid,
             "transcript_n": len(tr),
@@ -249,6 +252,7 @@ def main():
             "intro_len": len(det.get("introduction") or ""),
             "pcplayerurl": pc,
             "transcript_file": os.path.relpath(tpath, os.path.dirname(out_dir)) if tr else "",
+            "transcript_status": "已抓取" if tr else "平台字幕返回空数组（待平台生成）",
             "error": err,
         })
 
@@ -259,14 +263,19 @@ def main():
                                "current_published": cur_pub[name], "delta": cur_pub[name] - base_pub[name]})
     per_course.sort(key=lambda x: (-x["delta"], x["course"]))
 
+    base_status = base.get("status_by_key", {})
+    unstarted_to_published = sum(1 for r in new_pub if base_status.get(key_of(r["name"], r["date"], r["periods"])) == 0)
+    live_to_published = sum(1 for r in new_pub if base_status.get(key_of(r["name"], r["date"], r["periods"])) == 1)
+    unstarted_to_live = sum(1 for r in live if base_status.get(key_of(r["name"], r["date"], r["periods"])) == 0)
     summary = {
         "generated": args.fetched,
         "baseline": {k: base[k] for k in ("date", "total", "published", "live", "unstarted", "no_replay")},
         "current": {"total": len(cur), "published": counts.get(3, 0), "live": counts.get(1, 0),
                     "unstarted": counts.get(0, 0), "no_replay": counts.get(-1, 0)},
         "delta": {"new_published": len(sessions), "new_live": len(live),
-                  "unstarted_to_published": len(new_pub),
-                  "unstarted_to_live": len(live)},
+                  "unstarted_to_published": unstarted_to_published,
+                  "live_to_published": live_to_published,
+                  "unstarted_to_live": unstarted_to_live},
         "new_published_sessions": sessions,
         "live_sessions": [{"course": r["name"], "date": r["date"], "periods": r["periods"],
                            "week": r["week"], "speechid": r["speechid"], "pcplayerurl": r["pcplayerurl"]} for r in live],
